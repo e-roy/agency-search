@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface SearchFormProps {
@@ -14,6 +15,8 @@ interface SearchFormProps {
   onQueryChange: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   isLoading: boolean;
+  accumulateResults: boolean;
+  onAccumulateChange: (value: boolean) => void;
 }
 
 export function SearchForm({
@@ -25,6 +28,8 @@ export function SearchForm({
   onQueryChange,
   onSubmit,
   isLoading,
+  accumulateResults,
+  onAccumulateChange,
 }: SearchFormProps) {
   return (
     <Card className="h-fit">
@@ -133,6 +138,18 @@ export function SearchForm({
                 <path d="M3 21v-5h5" />
               </svg>
             </Button>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="accumulate"
+              checked={accumulateResults}
+              onChange={(e) => onAccumulateChange(e.target.checked)}
+              disabled={isLoading}
+            />
+            <Label htmlFor="accumulate" className="text-xs cursor-pointer">
+              Accumulate results
+            </Label>
           </div>
         </form>
       </CardContent>

@@ -55,9 +55,12 @@ export interface Candidate {
 }
 
 export interface SearchParams {
-  city: string;
+  city?: string;
+  lat?: number;
+  lng?: number;
   radiusKm: number;
   query?: string;
+  maxResultCount?: number;
 }
 
 export interface SearchResult {
@@ -109,6 +112,7 @@ export async function searchPlaces(
     location: { lat: number; lng: number };
     radiusMeters: number;
     query?: string;
+    maxResultCount?: number;
   },
   apiKey: string
 ): Promise<Candidate[]> {
@@ -135,7 +139,7 @@ export async function searchPlaces(
         radius: params.radiusMeters,
       },
     },
-    maxResultCount: 20,
+    maxResultCount: params.maxResultCount || 20,
   };
 
   if (params.query) {
@@ -223,8 +227,20 @@ export async function search(
     throw new Error("GOOGLE_PLACES_API_KEY is not set");
   }
 
-  // Geocode the city
-  const geocodeResult = await geocodeCity(params.city, apiKey);
+  let geocodeResult: GeocodeResult;
+
+  // If coordinates provided, use them directly; otherwise geocode city
+  if (params.lat !== undefined && params.lng !== undefined) {
+    geocodeResult = {
+      lat: params.lat,
+      lng: params.lng,
+      formattedAddress: "", // Can be filled via reverse geocoding if needed
+    };
+  } else if (params.city) {
+    geocodeResult = await geocodeCity(params.city, apiKey);
+  } else {
+    throw new Error("Either city or lat/lng must be provided");
+  }
 
   // Search for places
   const radiusMeters = params.radiusKm * 1000;
@@ -233,6 +249,7 @@ export async function search(
       location: { lat: geocodeResult.lat, lng: geocodeResult.lng },
       radiusMeters,
       query: params.query,
+      maxResultCount: params.maxResultCount,
     },
     apiKey
   );

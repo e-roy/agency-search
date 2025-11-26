@@ -1,12 +1,87 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import type { Candidate } from "@/lib/discovery/google";
 
 interface ResultsListProps {
   candidates: Candidate[];
   selectedCandidateId?: string;
   onCandidateSelect?: (candidate: Candidate) => void;
+}
+
+// Function to convert candidates to CSV
+function exportToCSV(candidates: Candidate[]) {
+  if (candidates.length === 0) return;
+
+  // Define CSV headers
+  const headers = [
+    "Name",
+    "Address",
+    "Latitude",
+    "Longitude",
+    "Rating",
+    "User Ratings Total",
+    "Primary Type",
+    "Price Level",
+    "Business Status",
+    "Open Now",
+    "Website",
+    "Phone (National)",
+    "Phone (International)",
+    "Google Maps URI",
+    "Place ID",
+  ];
+
+  // Convert candidates to CSV rows
+  const rows = candidates.map((candidate) => {
+    return [
+      candidate.name || "",
+      candidate.address || "",
+      candidate.lat?.toString() || "",
+      candidate.lng?.toString() || "",
+      candidate.rating?.toString() || "",
+      candidate.userRatingsTotal?.toString() || "",
+      candidate.primaryTypeDisplayName || candidate.primaryType || "",
+      candidate.priceLevel || "",
+      candidate.businessStatus || "",
+      candidate.currentOpeningHours?.openNow !== undefined
+        ? candidate.currentOpeningHours.openNow
+          ? "Yes"
+          : "No"
+        : "",
+      candidate.websiteUri || "",
+      candidate.nationalPhoneNumber || "",
+      candidate.internationalPhoneNumber || "",
+      candidate.googleMapsUri || "",
+      candidate.placeId || "",
+    ];
+  });
+
+  // Escape CSV values (handle commas, quotes, newlines)
+  const escapeCSV = (value: string) => {
+    if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+      return `"${value.replace(/"/g, '""')}"`;
+    }
+    return value;
+  };
+
+  // Combine headers and rows
+  const csvContent = [
+    headers.map(escapeCSV).join(","),
+    ...rows.map((row) => row.map(escapeCSV).join(",")),
+  ].join("\n");
+
+  // Create blob and download
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  link.setAttribute("href", url);
+  link.setAttribute("download", `search-results-${new Date().toISOString().split("T")[0]}.csv`);
+  link.style.visibility = "hidden";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 export function ResultsList({
@@ -29,8 +104,18 @@ export function ResultsList({
 
   return (
     <Card className="flex flex-col" style={{ maxHeight: "350px" }}>
-      <CardHeader className="flex-shrink-0 pb-2 pt-3">
-        <CardTitle className="text-sm">Results ({candidates.length})</CardTitle>
+      <CardHeader className="shrink-0 pb-2 pt-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm">Results ({candidates.length})</CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportToCSV(candidates)}
+            className="text-xs"
+          >
+            Export CSV
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="flex-1 overflow-y-auto min-h-0 pt-0">
         <div className="space-y-1.5">

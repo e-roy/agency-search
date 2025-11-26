@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { loadGoogleMaps } from "@/lib/maps-loader";
+import { Button } from "@/components/ui/button";
 import type { Candidate } from "@/lib/discovery/google";
 
 interface MapPaneProps {
@@ -10,6 +11,7 @@ interface MapPaneProps {
   candidates: Candidate[];
   selectedCandidateId?: string;
   onCandidateSelect?: (candidate: Candidate) => void;
+  onSearchHere?: (center: { lat: number; lng: number }) => void;
 }
 
 export function MapPane({
@@ -18,6 +20,7 @@ export function MapPane({
   candidates,
   selectedCandidateId,
   onCandidateSelect,
+  onSearchHere,
 }: MapPaneProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
@@ -27,6 +30,8 @@ export function MapPane({
   const infoWindowsRef = useRef<google.maps.InfoWindow[]>([]);
   const centerMarkerRef = useRef<google.maps.Marker | null>(null);
   const circleRef = useRef<google.maps.Circle | null>(null);
+  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const [showSearchButton, setShowSearchButton] = useState(false);
 
   // Initialize map - only once when component mounts and we have center
   useEffect(() => {
@@ -163,20 +168,25 @@ export function MapPane({
         candidate.placeId || `${candidate.lat},${candidate.lng}`;
       const isSelected = selectedCandidateId === candidateId;
 
+      // Create blue pin icon for selected markers
+      const bluePinIcon = isSelected
+        ? {
+            url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`
+              <svg width="24" height="40" viewBox="0 0 24 40" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 0C5.373 0 0 5.373 0 12c0 8.5 12 28 12 28s12-19.5 12-28C24 5.373 18.627 0 12 0z" fill="#4285F4"/>
+                <circle cx="12" cy="12" r="6" fill="#FFFFFF"/>
+              </svg>
+            `)}`,
+            scaledSize: new window.google.maps.Size(24, 40),
+            anchor: new window.google.maps.Point(12, 40),
+          }
+        : undefined;
+
       const marker = new window.google.maps.Marker({
         position: { lat: candidate.lat, lng: candidate.lng },
         map,
         title: candidate.name,
-        icon: isSelected
-          ? {
-              path: window.google.maps.SymbolPath.CIRCLE,
-              scale: 10,
-              fillColor: "#FF0000",
-              fillOpacity: 1,
-              strokeColor: "#FFFFFF",
-              strokeWeight: 2,
-            }
-          : undefined,
+        icon: bluePinIcon,
       });
 
       const infoWindow = new window.google.maps.InfoWindow({
@@ -313,6 +323,71 @@ export function MapPane({
     }
   }, [map, candidates, selectedCandidateId, onCandidateSelect, center]);
 
+  // Track map center changes when user drags/zooms
+  useEffect(() => {
+    if (!map || !window.google?.maps || !onSearchHere) return;
+
+    // Helper function to calculate distance between two coordinates in meters
+    const calculateDistance = (
+      lat1: number,
+      lng1: number,
+      lat2: number,
+      lng2: number
+    ): number => {
+      const R = 6371000; // Earth's radius in meters
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLng = ((lng2 - lng1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    };
+
+    // Check if current map center differs from search center
+    const checkCenter = () => {
+      const currentCenter = map.getCenter();
+      if (currentCenter) {
+        const currentLat = currentCenter.lat();
+        const currentLng = currentCenter.lng();
+
+        // Check if center has moved significantly (more than ~100 meters)
+        const distance = calculateDistance(
+          currentLat,
+          currentLng,
+          center.lat,
+          center.lng
+        );
+
+        if (distance > 100) {
+          setMapCenter({ lat: currentLat, lng: currentLng });
+          setShowSearchButton(true);
+        } else {
+          setShowSearchButton(false);
+        }
+      }
+    };
+
+    // Listen to dragend and idle events
+    const dragendListener = map.addListener("dragend", checkCenter);
+    const idleListener = map.addListener("idle", checkCenter);
+
+    return () => {
+      if (window.google?.maps) {
+        window.google.maps.event.removeListener(dragendListener);
+        window.google.maps.event.removeListener(idleListener);
+      }
+    };
+  }, [map, center, onSearchHere]);
+
+  // Hide search button when center prop changes (new search performed)
+  useEffect(() => {
+    setShowSearchButton(false);
+  }, [center.lat, center.lng]);
+
   return (
     <div className="relative w-full h-full" style={{ minHeight: "500px" }}>
       {error && (
@@ -342,6 +417,23 @@ export function MapPane({
             <p className="text-muted-foreground mb-2">Loading map...</p>
             <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
           </div>
+        </div>
+      )}
+
+      {/* Search Here button */}
+      {showSearchButton && mapCenter && onSearchHere && (
+        <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20">
+          <Button
+            onClick={() => {
+              if (mapCenter && onSearchHere) {
+                onSearchHere(mapCenter);
+              }
+            }}
+            className="shadow-lg"
+            size="sm"
+          >
+            🔍 Search Here
+          </Button>
         </div>
       )}
 
